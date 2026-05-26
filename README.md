@@ -1,6 +1,10 @@
 # AuraDark 🌌
 > **Premium Eye Comfort & Dark Mode Extension**
 
+<p align="center">
+  <img src="icons/aura_icon.png" width="128" height="128" alt="AuraDark Logo">
+</p>
+
 AuraDark is a visually stunning, lightweight, and performance-optimized browser extension designed to protect your eyes, reduce visual fatigue, and enhance readability across the entire web. It replaces harsh white screens with beautifully balanced dark themes and customizable eye-comfort filters.
 
 ---
