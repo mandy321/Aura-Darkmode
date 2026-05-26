@@ -73,3 +73,41 @@ html.aura-dark-active embed[type="application/pdf"],
 html.aura-dark-active object[type="application/pdf"] {
   filter: invert(var(--aura-invert)) !important;
 }
+
+/* --- Forced Native Dark Mode & OLED Black Optimization --- */
+
+/* Force page's scrollbars and standard elements to render in dark mode */
+html.aura-force-native-dark {
+  color-scheme: dark !important;
+}
+
+/* OLED Black Variable Override for sites using standard dark custom properties */
+html.aura-dark-active.aura-oled-mode {
+  --color-canvas-default: #000000 !important;
+  --color-canvas-subtle: #000000 !important;
+  --color-canvas-inset: #000000 !important;
+  --color-bg-primary: #000000 !important;
+  --color-bg-canvas: #000000 !important;
+  --bs-body-bg: #000000 !important;
+  --bs-tertiary-bg: #000000 !important;
+  --bs-secondary-bg: #000000 !important;
+  --background: #000000 !important;
+  --background-color: #000000 !important;
+  --bg-page: #000000 !important;
+  --bg: #000000 !important;
+  --bg-color: #000000 !important;
+  --background-color-base: #000000 !important;
+  --background-color-neutral: #000000 !important;
+  --background-color-neutral-subtle: #000000 !important;
+}
+
+/* Force container backgrounds to pure black in OLED Black mode */
+html.aura-dark-active.aura-oled-mode,
+html.aura-dark-active.aura-oled-mode body,
+html.aura-dark-active.aura-oled-mode main,
+html.aura-dark-active.aura-oled-mode header,
+html.aura-dark-active.aura-oled-mode footer,
+html.aura-dark-active.aura-oled-mode nav,
+html.aura-dark-active.aura-oled-mode aside {
+  background-color: #000000 !important;
+}

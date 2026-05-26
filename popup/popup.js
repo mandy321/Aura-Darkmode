@@ -8,7 +8,7 @@ const DEFAULT_SETTINGS = {
   sepia: 10,
   grayscale: 0,
   siteList: {},
-  isBlacklistMode: true
+  isBlacklistMode: false
 };
 
 const THEME_PRESETS = {
@@ -18,16 +18,43 @@ const THEME_PRESETS = {
   "midnight-blue": { brightness: 100, contrast: 100, sepia: 10, grayscale: 5 },
   "forest-sage": { brightness: 95, contrast: 95, sepia: 20, grayscale: 10 },
   "warm-amber": { brightness: 90, contrast: 90, sepia: 80, grayscale: 0 },
-  "grayscale": { brightness: 100, contrast: 100, sepia: 0, grayscale: 100 }
+  "grayscale": { brightness: 100, contrast: 100, sepia: 0, grayscale: 100 },
+  "black-and-white": { brightness: 100, contrast: 120, sepia: 0, grayscale: 100 },
+  "e-paper": { brightness: 98, contrast: 92, sepia: 15, grayscale: 90 }
 };
+
+function roundToNearest10(value, min, max) {
+  let rounded = Math.round(value / 10) * 10;
+  return Math.max(min, Math.min(max, rounded));
+}
 
 let currentDomain = "";
 
+// Helper wrappers to handle chrome.runtime.lastError and prevent Unchecked runtime.lastError warnings
+function safeStorageSet(data, callback) {
+  chrome.storage.local.set(data, () => {
+    if (chrome.runtime.lastError) {
+      console.warn("AuraDark Storage Set Error:", chrome.runtime.lastError.message);
+    }
+    if (callback) callback();
+  });
+}
+
+function safeStorageGet(keys, callback) {
+  chrome.storage.local.get(keys, (result) => {
+    if (chrome.runtime.lastError) {
+      console.warn("AuraDark Storage Get Error:", chrome.runtime.lastError.message);
+      callback(null);
+    } else {
+      callback(result);
+    }
+  });
+}
+
 // Element Selectors
 const masterSwitch = document.getElementById("master-switch");
-const siteSwitch = document.getElementById("site-switch");
-const siteDomainLabel = document.getElementById("site-domain");
 const themeCards = document.querySelectorAll(".theme-card");
+const moreThemesSelect = document.getElementById("more-themes-select");
 const sliderBrightness = document.getElementById("slider-brightness");
 const sliderContrast = document.getElementById("slider-contrast");
 const sliderSepia = document.getElementById("slider-sepia");
@@ -36,6 +63,8 @@ const valBrightness = document.getElementById("val-brightness");
 const valContrast = document.getElementById("val-contrast");
 const valSepia = document.getElementById("val-sepia");
 const valGrayscale = document.getElementById("val-grayscale");
+const btnToggleAdjustments = document.getElementById("btn-toggle-adjustments");
+const adjustmentsPanel = document.getElementById("adjustments-panel");
 const btnReset = document.getElementById("btn-reset");
 const comfortStatus = document.getElementById("comfort-status");
 
@@ -47,27 +76,24 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 
-// Extract current active tab's hostname
+// Extract current active tab's domain or file path
 function getCurrentTabDomain(callback) {
   chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
     if (tabs && tabs[0] && tabs[0].url) {
       try {
         const url = new URL(tabs[0].url);
-        currentDomain = url.hostname;
-        siteDomainLabel.textContent = currentDomain;
-        
-        // Disable site-specific toggling for internal chrome:// pages
-        if (url.protocol.startsWith("chrome") || url.protocol.startsWith("about") || url.protocol.startsWith("edge")) {
-          siteSwitch.disabled = true;
-          siteDomainLabel.textContent = "System Page";
+        if (url.protocol.startsWith("chrome") || url.protocol.startsWith("about") || url.protocol.startsWith("edge") || url.protocol === "chrome-extension:") {
+          currentDomain = "";
+        } else if (url.protocol === "file:") {
+          currentDomain = url.href; // Use full file URL for local files
+        } else {
+          currentDomain = url.hostname;
         }
       } catch (e) {
-        siteSwitch.disabled = true;
-        siteDomainLabel.textContent = "Extension Page";
+        currentDomain = "";
       }
     } else {
-      siteSwitch.disabled = true;
-      siteDomainLabel.textContent = "Unavailable";
+      currentDomain = "";
     }
     callback();
   });
@@ -75,23 +101,37 @@ function getCurrentTabDomain(callback) {
 
 // Load configurations from storage
 function loadSettings() {
-  chrome.storage.local.get(null, (settings) => {
+  safeStorageGet(null, (settings) => {
+    if (!settings) return;
+    if (settings.theme === "kindle-paper") {
+      settings.theme = "e-paper";
+      safeStorageSet({ theme: "e-paper" });
+    }
     const s = { ...DEFAULT_SETTINGS, ...settings };
     
-    // Apply Master Toggle
-    masterSwitch.checked = s.enabled;
-    updateBodyState(s.enabled);
+    // Apply Master Toggle based on site whitelist state
+    const isCurrentSiteActive = currentDomain ? (s.siteList[currentDomain] === true) : false;
+    masterSwitch.checked = isCurrentSiteActive;
+    updateBodyState(isCurrentSiteActive);
     
     // Set Active Theme Card
+    let isPrimaryTheme = false;
     themeCards.forEach(card => {
       if (card.getAttribute("data-theme") === s.theme) {
         card.classList.add("active");
-        // Scroll target card into view horizontally
-        card.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        isPrimaryTheme = true;
       } else {
         card.classList.remove("active");
       }
     });
+
+    if (isPrimaryTheme) {
+      moreThemesSelect.value = "";
+      moreThemesSelect.classList.remove("select-active");
+    } else {
+      moreThemesSelect.value = s.theme;
+      moreThemesSelect.classList.add("select-active");
+    }
 
     // Set Slider values and labels
     sliderBrightness.value = s.brightness;
@@ -105,20 +145,8 @@ function loadSettings() {
 
     sliderGrayscale.value = s.grayscale;
     valGrayscale.textContent = `${s.grayscale}%`;
-
-    // Apply Site Toggle Status
-    if (currentDomain && !siteSwitch.disabled) {
-      const isSiteActive = s.siteList[currentDomain];
-      if (s.isBlacklistMode) {
-        // Switch is ON (checked) if not blacklisted (not set to false)
-        siteSwitch.checked = (isSiteActive !== false);
-      } else {
-        // Switch is ON (checked) if whitelisted (explicitly true)
-        siteSwitch.checked = (isSiteActive === true);
-      }
-    }
     
-    updateStatusLabel(s.enabled);
+    updateStatusLabel(isCurrentSiteActive);
   });
 }
 
@@ -140,39 +168,85 @@ function updateStatusLabel(enabled) {
   }
 }
 
+function applyPreset(theme, preset) {
+  if (preset) {
+    sliderBrightness.value = preset.brightness;
+    valBrightness.textContent = `${preset.brightness}%`;
+    
+    sliderContrast.value = preset.contrast;
+    valContrast.textContent = `${preset.contrast}%`;
+    
+    sliderSepia.value = preset.sepia;
+    valSepia.textContent = `${preset.sepia}%`;
+    
+    sliderGrayscale.value = preset.grayscale;
+    valGrayscale.textContent = `${preset.grayscale}%`;
+    
+    // Save theme and preset adjustments back to storage
+    safeStorageSet({
+      theme,
+      brightness: preset.brightness,
+      contrast: preset.contrast,
+      sepia: preset.sepia,
+      grayscale: preset.grayscale
+    });
+  } else {
+    safeStorageSet({ theme });
+  }
+}
+
 // Bind UI actions
 function initEventListeners() {
   // Master Switch Action
   masterSwitch.addEventListener("change", () => {
+    if (!currentDomain) {
+      masterSwitch.checked = false;
+      return;
+    }
     const enabled = masterSwitch.checked;
     updateBodyState(enabled);
     updateStatusLabel(enabled);
-    chrome.storage.local.set({ enabled });
+
+    safeStorageGet("siteList", (data) => {
+      const siteList = data && data.siteList ? { ...data.siteList } : {};
+      if (enabled) {
+        siteList[currentDomain] = true;
+      } else {
+        delete siteList[currentDomain];
+      }
+      safeStorageSet({ siteList });
+    });
+  });
+
+  // Collapsible accordion toggle logic
+  btnToggleAdjustments.addEventListener("click", () => {
+    const isCollapsed = adjustmentsPanel.classList.toggle("collapsed");
+    btnToggleAdjustments.classList.toggle("active", !isCollapsed);
   });
 
   // Slider change listeners (Updates in real-time)
   sliderBrightness.addEventListener("input", () => {
     const val = sliderBrightness.value;
     valBrightness.textContent = `${val}%`;
-    chrome.storage.local.set({ brightness: parseInt(val) });
+    safeStorageSet({ brightness: parseInt(val) });
   });
 
   sliderContrast.addEventListener("input", () => {
     const val = sliderContrast.value;
     valContrast.textContent = `${val}%`;
-    chrome.storage.local.set({ contrast: parseInt(val) });
+    safeStorageSet({ contrast: parseInt(val) });
   });
 
   sliderSepia.addEventListener("input", () => {
     const val = sliderSepia.value;
     valSepia.textContent = `${val}%`;
-    chrome.storage.local.set({ sepia: parseInt(val) });
+    safeStorageSet({ sepia: parseInt(val) });
   });
 
   sliderGrayscale.addEventListener("input", () => {
     const val = sliderGrayscale.value;
     valGrayscale.textContent = `${val}%`;
-    chrome.storage.local.set({ grayscale: parseInt(val) });
+    safeStorageSet({ grayscale: parseInt(val) });
   });
 
   // Theme card select action
@@ -184,70 +258,40 @@ function initEventListeners() {
       themeCards.forEach(c => c.classList.remove("active"));
       card.classList.add("active");
       
+      // Clear select dropdown styling and value
+      moreThemesSelect.value = "";
+      moreThemesSelect.classList.remove("select-active");
+      
       // Load baseline presets for selected theme
       const preset = THEME_PRESETS[theme];
-      if (preset) {
-        sliderBrightness.value = preset.brightness;
-        valBrightness.textContent = `${preset.brightness}%`;
-        
-        sliderContrast.value = preset.contrast;
-        valContrast.textContent = `${preset.contrast}%`;
-        
-        sliderSepia.value = preset.sepia;
-        valSepia.textContent = `${preset.sepia}%`;
-        
-        sliderGrayscale.value = preset.grayscale;
-        valGrayscale.textContent = `${preset.grayscale}%`;
-        
-        // Save theme and preset adjustments back to storage
-        chrome.storage.local.set({
-          theme,
-          brightness: preset.brightness,
-          contrast: preset.contrast,
-          sepia: preset.sepia,
-          grayscale: preset.grayscale
-        });
-      } else {
-        chrome.storage.local.set({ theme });
-      }
+      applyPreset(theme, preset);
     });
   });
 
-  // Site domain switch action
-  siteSwitch.addEventListener("change", () => {
-    if (!currentDomain || siteSwitch.disabled) return;
-    
-    chrome.storage.local.get(["siteList", "isBlacklistMode"], (data) => {
-      const siteList = { ...data.siteList };
-      const isBlacklistMode = data.isBlacklistMode !== false;
-      const checked = siteSwitch.checked;
-      
-      if (isBlacklistMode) {
-        if (checked) {
-          // If checked (Active on this site), we remove it from blacklist
-          delete siteList[currentDomain];
-        } else {
-          // If unchecked, we blacklist it (set false)
-          siteList[currentDomain] = false;
-        }
-      } else {
-        if (checked) {
-          // Whitelist it
-          siteList[currentDomain] = true;
-        } else {
-          // Remove from whitelist
-          delete siteList[currentDomain];
-        }
-      }
-      
-      chrome.storage.local.set({ siteList });
-    });
+  // Theme dropdown select action
+  moreThemesSelect.addEventListener("change", () => {
+    if (document.body.classList.contains("aura-off")) {
+      // Revert select back to placeholder/empty
+      moreThemesSelect.value = "";
+      return;
+    }
+    const theme = moreThemesSelect.value;
+    if (!theme) return;
+
+    // De-activate all main cards
+    themeCards.forEach(c => c.classList.remove("active"));
+    moreThemesSelect.classList.add("select-active");
+
+    const preset = THEME_PRESETS[theme];
+    applyPreset(theme, preset);
   });
+
+
 
   // Reset defaults action
   btnReset.addEventListener("click", () => {
     if (confirm("Reset all settings to default?")) {
-      chrome.storage.local.set(DEFAULT_SETTINGS, () => {
+      safeStorageSet(DEFAULT_SETTINGS, () => {
         loadSettings();
       });
     }
