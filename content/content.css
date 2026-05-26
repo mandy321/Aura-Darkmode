@@ -1,0 +1,75 @@
+/* AuraDark Injected Styles - content/content.css */
+
+:root {
+  /* Default light mode variables (disabled) */
+  --aura-enabled: 0;
+  --aura-invert: 0;
+  --aura-hue-rotate: 0deg;
+  --aura-hue-rotate-reverse: 0deg;
+  --aura-brightness: 1;
+  --aura-contrast: 1;
+  --aura-sepia: 0;
+  --aura-grayscale: 0;
+  --aura-bg-color: transparent;
+  --aura-overlay-color: transparent;
+}
+
+html.aura-dark-active {
+  /* Apply dark mode settings */
+  background-color: var(--aura-bg-color, #121212) !important;
+  filter: invert(var(--aura-invert)) 
+          hue-rotate(var(--aura-hue-rotate)) 
+          brightness(var(--aura-brightness)) 
+          contrast(var(--aura-contrast)) 
+          sepia(var(--aura-sepia)) 
+          grayscale(var(--aura-grayscale)) !important;
+  /* Smooth transition when toggling or switching themes */
+  transition: filter 0.3s ease, background-color 0.3s ease !important;
+}
+
+/* Set HTML element background for proper contrast in full-page rendering */
+html.aura-dark-active body {
+  background-color: var(--aura-bg-color, #121212) !important;
+}
+
+/* Smart Re-Inversion: Restores original colors for media elements */
+html.aura-dark-active img,
+html.aura-dark-active video,
+html.aura-dark-active iframe,
+html.aura-dark-active canvas,
+html.aura-dark-active [style*="background-image"],
+html.aura-dark-active .aura-reinvert-bg {
+  filter: invert(var(--aura-invert)) 
+          hue-rotate(var(--aura-hue-rotate-reverse)) 
+          brightness(calc(1 / var(--aura-brightness))) 
+          contrast(calc(1 / var(--aura-contrast))) !important;
+  transition: filter 0.3s ease !important;
+}
+
+/* Prevent double-inversion on nested components if they occur */
+html.aura-dark-active img img,
+html.aura-dark-active img video,
+html.aura-dark-active video img,
+html.aura-dark-active video video {
+  filter: none !important;
+}
+
+/* Hardware accelerated eye-comfort overlay */
+#aura-dark-overlay {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  pointer-events: none !important;
+  z-index: 2147483647 !important; /* Top-most z-index */
+  background-color: var(--aura-overlay-color, transparent) !important;
+  mix-blend-mode: normal !important; /* Avoid complex compositing blend modes for smooth scroll performance */
+  transition: background-color 0.3s ease !important;
+}
+
+/* Specific compatibility overrides */
+html.aura-dark-active embed[type="application/pdf"],
+html.aura-dark-active object[type="application/pdf"] {
+  filter: invert(var(--aura-invert)) !important;
+}
